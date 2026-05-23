@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stream Logger</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #0a0a0a;
+    --bg1:       #111111;
+    --bg2:       #161412;
+    --bg3:       #1c1a16;
+    --border:    #252218;
+    --border2:   #302c22;
+    --text:      #e2d9c8;
+    --muted:     #665e4e;
+    --amber:     #f0a500;
+    --amber-dim: #7a5200;
+    --green:     #4caf50;
+    --green-dim: #1a3d1c;
+    --red:       #e05050;
+    --font:      'IBM Plex Mono', 'Courier New', monospace;
+  }
+
+  html, body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 13px;
+    height: 100%;
+    overflow-x: hidden;
+  }
+
+  /* ── LAYOUT ─────────────────────────────────── */
+  .shell {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 16px;
+    display: grid;
+    grid-template-rows: auto;
+    gap: 10px;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  header .logo {
+    font-size: 11px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--amber);
+    font-weight: 700;
+  }
+  header .hint {
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 0.06em;
+  }
+
+  /* ── DROP ZONE ───────────────────────────────── */
+  #drop-zone {
+    border: 1.5px dashed var(--border2);
+    border-radius: 6px;
+    min-height: 380px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+    background: var(--bg1);
+  }
+  #drop-zone:hover,
+  #drop-zone.over { border-color: var(--amber); background: #100e08; }
+  #drop-zone svg { opacity: 0.2; }
+  #drop-zone .dz-main {
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  #drop-zone .dz-sub {
+    font-size: 10px;
+    color: #3a3428;
+    letter-spacing: 0.06em;
+  }
+  #file-input { display: none; }
+
+  /* ── PLAYER ──────────────────────────────────── */
+  #player-wrap { display: none; gap: 10px; grid-template-columns: 1fr 300px; }
+
+  .player-col { display: flex; flex-direction: column; gap: 8px; }
+
+  .video-box {
+    background: #000;
+    border-radius: 6px;
+    overflow: hidden;
+    position: relative;
+    border: 1px solid var(--border);
+  }
+  video {
+    width: 100%;
+    display: block;
+    max-height: 400px;
+    background: #000;
+    cursor: pointer;
+  }
+
+  /* ── SCRUB ───────────────────────────────────── */
+  .scrub-wrap {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 6px 10px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  input[type=range].scrub {
+    flex: 1;
+    -webkit-appearance: none;
+    appearance: none;
+    height: 3px;
+    background: var(--border2);
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+  }
+  input[type=range].scrub::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    background: var(--amber);
+    cursor: pointer;
+  }
+  .time-code {
+    font-size: 12px;
+    color: var(--amber);
+    letter-spacing: 0.04em;
+    min-width: 76px;
+  }
+  .dur-code {
+    font-size: 11px;
+    color: var(--muted);
+    min-width: 76px;
+    text-align: right;
+  }
+
+  /* ── TOOLBAR ─────────────────────────────────── */
+  .toolbar {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    display: flex;
+    align-items: stretch;
+    overflow: hidden;
+  }
+  .tb-btn {
+    background: none;
+    border: none;
+    border-right: 1px solid var(--border);
+    color: var(--muted);
+    font-family: var(--font);
+    font-size: 12px;
+    padding: 9px 14px;
+    cursor: pointer;
+    transition: color 0.1s, background 0.1s;
+    white-space: nowrap;
+  }
+  .tb-btn:hover { color: var(--text); background: var(--bg3); }
+  .tb-btn:last-child { border-right: none; }
+  .tb-btn.active { color: var(--amber); background: #160f00; }
+
+  .tb-label {
+    font-size: 9px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #3a3428;
+    padding: 0 10px;
+    display: flex;
+    align-items: center;
+    border-right: 1px solid var(--border);
+  }
+
+  .tb-spacer { flex: 1; }
+
+  .skip-group {
+    display: flex;
+    align-items: center;
+    border-right: 1px solid var(--border);
+  }
+
+  /* ── WAVEFORM ────────────────────────────────── */
+  .wave-box {
+    background: var(--bg1);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+    position: relative;
+  }
+  .wave-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 5px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .wave-label {
+    font-size: 9px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .wave-status {
+    font-size: 9px;
+    color: #3a3428;
+    letter-spacing: 0.06em;
+  }
+  #wave-canvas {
+    display: block;
+    width: 100%;
+    height: 72px;
+    cursor: crosshair;
+    image-rendering: pixelated;
+  }
+  .wave-legend {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 5px 10px;
+    border-top: 1px solid var(--border);
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 9px;
+    color: var(--muted);
+    letter-spacing: 0.06em;
+  }
+  .legend-dot {
+    width: 8px; height: 8px;
+    border-radius: 1px;
+  }
+
+  /* ── ACTION BTNS ─────────────────────────────── */
+  .action-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .btn-in, .btn-out {
+    border-radius: 4px;
+    font-family: var(--font);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 11px 8px;
+    cursor: pointer;
+    transition: background 0.1s;
+    border: 1px solid;
+  }
+  .btn-in {
+    background: #150f00;
+    border-color: var(--amber);
+    color: var(--amber);
+  }
+  .btn-in:hover { background: #1e1600; }
+  .btn-out {
+    background: var(--green-dim);
+    border-color: var(--green);
+    color: var(--green);
+  }
+  .btn-out:disabled {
+    opacity: 0.25;
+    cursor: not-allowed;
+  }
+  .btn-out:not(:disabled):hover { background: #1f3d20; }
+
+  /* ── IN STATUS ───────────────────────────────── */
+  #in-status {
+    display: none;
+    background: #120e00;
+    border: 1px solid var(--amber-dim);
+    border-radius: 4px;
+    padding: 7px 12px;
+    font-size: 11px;
+    color: var(--amber);
+    letter-spacing: 0.06em;
+  }
+
+  /* ── CLIPS PANEL ─────────────────────────────── */
+  .clips-panel {
+    background: var(--bg1);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    min-height: 200px;
+  }
+  .cp-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg2);
+  }
+  .cp-title {
+    font-size: 9px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .cp-count {
+    font-size: 10px;
+    color: var(--amber);
+  }
+  .cp-list { flex: 1; overflow-y: auto; }
+  .cp-empty {
+    padding: 28px 12px;
+    text-align: center;
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #2a2418;
+  }
+  .clip-row {
+    display: flex;
+    align-items: center;
+    border-bottom: 1px solid var(--border);
+    transition: background 0.1s;
+  }
+  .clip-row:hover { background: var(--bg2); }
+  .clip-idx {
+    font-size: 10px;
+    color: #3a3428;
+    padding: 10px 10px;
+    min-width: 34px;
+    text-align: right;
+    border-right: 1px solid var(--border);
+  }
+  .clip-data {
+    flex: 1;
+    padding: 8px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .clip-times {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+  }
+  .ct-start { color: var(--amber); }
+  .ct-arrow { color: #3a3428; font-size: 10px; }
+  .ct-end   { color: var(--green); }
+  .clip-dur {
+    font-size: 10px;
+    color: var(--muted);
+  }
+  .clip-del {
+    background: none;
+    border: none;
+    color: #2a2418;
+    padding: 10px 12px;
+    cursor: pointer;
+    font-size: 15px;
+    transition: color 0.1s;
+    font-family: var(--font);
+  }
+  .clip-del:hover { color: var(--red); }
+
+  /* ── EXPORT ──────────────────────────────────── */
+  .export-btn {
+    width: 100%;
+    background: var(--amber);
+    border: none;
+    color: #0a0a0a;
+    font-family: var(--font);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    padding: 13px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background 0.1s;
+    margin-top: 8px;
+  }
+  .export-btn:hover:not(:disabled) { background: #ffb800; }
+  .export-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+  /* ── KEYBOARD GUIDE ──────────────────────────── */
+  .key-guide {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px 0 0;
+  }
+  .kg {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10px;
+    color: var(--muted);
+  }
+  kbd {
+    background: var(--bg3);
+    border: 1px solid var(--border2);
+    border-radius: 3px;
+    padding: 1px 6px;
+    font-family: var(--font);
+    font-size: 10px;
+    color: #665e4e;
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <header>
+    <span class="logo">Stream Logger</span>
+    <span class="hint">Drop a stream file to begin</span>
+  </header>
+
+  <!-- DROP ZONE -->
+  <div id="drop-zone"
+       onclick="document.getElementById('file-input').click()"
+       ondrop="onDrop(event)"
+       ondragover="onDragOver(event)"
+       ondragleave="onDragLeave(event)">
+    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#f0a500" stroke-width="1.2">
+      <rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>
+      <path d="M10 10l2-2 2 2M12 8v5" stroke-linecap="round"/>
+    </svg>
+    <span class="dz-main">Drop stream file here</span>
+    <span class="dz-sub">MP4 · MOV · MKV · AVI — any size</span>
+    <input type="file" id="file-input" accept="video/*" onchange="loadFile(event)">
+  </div>
+
+  <!-- PLAYER (hidden until file loaded) -->
+  <div id="player-wrap" style="display:none; display:grid; grid-template-columns:1fr 300px; gap:10px;">
+
+    <!-- LEFT: VIDEO + CONTROLS -->
+    <div class="player-col">
+
+      <div class="video-box">
+        <video id="vid"
+               ontimeupdate="onTimeUpdate()"
+               onloadedmetadata="onMeta()"
+               onclick="togglePlay()">
+        </video>
+      </div>
+
+      <!-- SCRUB BAR -->
+      <div class="scrub-wrap">
+        <span class="time-code" id="tc">00:00:00</span>
+        <input type="range" class="scrub" id="scrub"
+               min="0" step="0.1" value="0"
+               oninput="seekTo(this.value)">
+        <span class="dur-code" id="dur">--:--:--</span>
+      </div>
+
+      <!-- TOOLBAR -->
+      <div class="toolbar">
+        <button class="tb-btn" id="play-btn" onclick="togglePlay()" title="Space">&#9654;</button>
+
+        <span class="tb-label">skip</span>
+        <button class="tb-btn" onclick="skip(-30)" title="←← 30s">&#8722;30s</button>
+        <button class="tb-btn" onclick="skip(-5)"  title="← 5s">&#8722;5s</button>
+        <button class="tb-btn" onclick="skip(5)"   title="→ 5s">+5s</button>
+        <button class="tb-btn" onclick="skip(30)"  title="→→ 30s">+30s</button>
+
+        <span class="tb-label">speed</span>
+        <button class="tb-btn" id="s05"  onclick="setSpeed(0.5)">0.5×</button>
+        <button class="tb-btn active" id="s1" onclick="setSpeed(1)">1×</button>
+        <button class="tb-btn" id="s15" onclick="setSpeed(1.5)">1.5×</button>
+        <button class="tb-btn" id="s2"  onclick="setSpeed(2)">2×</button>
+        <button class="tb-btn" id="s3"  onclick="setSpeed(3)">3×</button>
+        <button class="tb-btn" id="s4"  onclick="setSpeed(4)">4×</button>
+      </div>
+
+      <!-- WAVEFORM -->
+      <div class="wave-box">
+        <div class="wave-header">
+          <span class="wave-label">Audio energy</span>
+          <span class="wave-status" id="wave-status">Play video to build waveform</span>
+        </div>
+        <canvas id="wave-canvas" height="72"></canvas>
+        <div class="wave-legend">
+          <div class="legend-item">
+            <div class="legend-dot" style="background:#2a2520"></div>
+            Quiet
+          </div>
+          <div class="legend-item">
+            <div class="legend-dot" style="background:#7a5200"></div>
+            Medium
+          </div>
+          <div class="legend-item">
+            <div class="legend-dot" style="background:#f0a500"></div>
+            Loud
+          </div>
+          <div class="legend-item">
+            <div class="legend-dot" style="background:#e05050"></div>
+            Peak / hype
+          </div>
+        </div>
+      </div>
+
+      <!-- IN/OUT BUTTONS -->
+      <div id="in-status">&#8594; In point set at <span id="in-tc">--:--:--</span> &mdash; now press O to mark out</div>
+
+      <div class="action-row">
+        <button class="btn-in" onclick="setIn()">[ I ]&nbsp;&nbsp;Set In point</button>
+        <button class="btn-out" id="out-btn" onclick="setOut()" disabled>[ O ]&nbsp;&nbsp;Set Out point</button>
+      </div>
+
+      <div class="key-guide">
+        <div class="kg"><kbd>I</kbd> in point</div>
+        <div class="kg"><kbd>O</kbd> out point</div>
+        <div class="kg"><kbd>Space</kbd> play/pause</div>
+        <div class="kg"><kbd>&#8592;</kbd> &minus;5s</div>
+        <div class="kg"><kbd>&#8594;</kbd> +5s</div>
+        <div class="kg"><kbd>Shift+&#8592;</kbd> &minus;30s</div>
+        <div class="kg"><kbd>Shift+&#8594;</kbd> +30s</div>
+      </div>
+
+    </div>
+
+    <!-- RIGHT: CLIPS PANEL -->
+    <div class="player-col">
+      <div class="clips-panel">
+        <div class="cp-header">
+          <span class="cp-title">Logged clips</span>
+          <span class="cp-count" id="cp-count">0 clips</span>
+        </div>
+        <div class="cp-list" id="cp-list">
+          <div class="cp-empty">No clips yet</div>
+        </div>
+      </div>
+
+      <button class="export-btn" id="export-btn" onclick="exportJSON()" disabled>
+        Export manual_cuts.json
+      </button>
+    </div>
+
+  </div><!-- /player-wrap -->
+
+</div><!-- /shell -->
+
+<script>
+// ── STATE ─────────────────────────────────────────
+const vid    = document.getElementById('vid');
+const scrub  = document.getElementById('scrub');
+const canvas = document.getElementById('wave-canvas');
+const ctx    = canvas.getContext('2d');
+
+let clips    = [];
+let inPoint  = null;
+let duration = 0;
+
+// Waveform state
+let audioCtx   = null;
+let analyser   = null;
+let waveData   = [];   // amplitude per 200ms slot
+let waveTimer  = null;
+let audioReady = false;
+
+// ── UTILS ─────────────────────────────────────────
+function fmt(s) {
+  if (!isFinite(s) || s < 0) return '--:--:--';
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = Math.floor(s % 60);
+  return pad(h) + ':' + pad(m) + ':' + pad(sec);
+}
+function pad(n) { return String(n).padStart(2, '0'); }
+
+// ── FILE LOADING ──────────────────────────────────
+function loadFile(e) {
+  const f = e.target.files[0];
+  if (f) openVideo(f);
+}
+function onDrop(e) {
+  e.preventDefault();
+  document.getElementById('drop-zone').classList.remove('over');
+  const f = e.dataTransfer.files[0];
+  if (f && f.type.startsWith('video/')) openVideo(f);
+}
+function onDragOver(e) {
+  e.preventDefault();
+  document.getElementById('drop-zone').classList.add('over');
+}
+function onDragLeave() {
+  document.getElementById('drop-zone').classList.remove('over');
+}
+
+function openVideo(file) {
+  vid.src = URL.createObjectURL(file);
+  document.getElementById('drop-zone').style.display = 'none';
+  document.getElementById('player-wrap').style.display = 'grid';
+  clips = [];
+  inPoint = null;
+  waveData = [];
+  renderClips();
+}
+
+// ── METADATA ──────────────────────────────────────
+function onMeta() {
+  duration = vid.duration;
+  scrub.max = duration;
+  document.getElementById('dur').textContent = fmt(duration);
+  // allocate waveform slots
+  const slots = Math.ceil(duration / 0.2) + 1;
+  waveData = new Float32Array(slots);
+  resizeCanvas();
+  drawWave();
+}
+
+// ── TIME UPDATE ───────────────────────────────────
+function onTimeUpdate() {
+  const t = vid.currentTime;
+  document.getElementById('tc').textContent = fmt(t);
+  scrub.value = t;
+  drawWave();
+}
+
+// ── PLAYBACK ──────────────────────────────────────
+function togglePlay() {
+  if (!audioReady) initAudio();
+  if (vid.paused) {
+    vid.play();
+    document.getElementById('play-btn').innerHTML = '&#9646;&#9646;';
+    startSampling();
+  } else {
+    vid.pause();
+    document.getElementById('play-btn').innerHTML = '&#9654;';
+    stopSampling();
+  }
+}
+vid.addEventListener('ended', () => {
+  document.getElementById('play-btn').innerHTML = '&#9654;';
+  stopSampling();
+});
+
+function seekTo(v) {
+  vid.currentTime = parseFloat(v);
+  drawWave();
+}
+function skip(secs) {
+  vid.currentTime = Math.max(0, Math.min(duration, vid.currentTime + secs));
+}
+
+// ── SPEED ─────────────────────────────────────────
+function setSpeed(s) {
+  vid.playbackRate = s;
+  ['s05','s1','s15','s2','s3','s4'].forEach(id => {
+    document.getElementById(id).classList.remove('active');
+  });
+  const map = {0.5:'s05', 1:'s1', 1.5:'s15', 2:'s2', 3:'s3', 4:'s4'};
+  if (map[s]) document.getElementById(map[s]).classList.add('active');
+}
+
+// ── AUDIO / WAVEFORM ──────────────────────────────
+function initAudio() {
+  if (audioReady) return;
+  try {
+    audioCtx  = new (window.AudioContext || window.webkitAudioContext)();
+    analyser  = audioCtx.createAnalyser();
+    analyser.fftSize = 256;
+    const src = audioCtx.createMediaElementSource(vid);
+    src.connect(analyser);
+    analyser.connect(audioCtx.destination);
+    audioReady = true;
+    document.getElementById('wave-status').textContent = 'Building as you play...';
+  } catch(err) {
+    console.warn('Web Audio init failed:', err);
+  }
+}
+
+function startSampling() {
+  if (waveTimer) return;
+  waveTimer = setInterval(sampleNow, 200);
+}
+function stopSampling() {
+  clearInterval(waveTimer);
+  waveTimer = null;
+}
+
+function sampleNow() {
+  if (!analyser || !isFinite(vid.currentTime)) return;
+  const data = new Uint8Array(analyser.frequencyBinCount);
+  analyser.getByteTimeDomainData(data);
+  let sum = 0;
+  for (let i = 0; i < data.length; i++) {
+    const v = (data[i] - 128) / 128;
+    sum += v * v;
+  }
+  const rms = Math.sqrt(sum / data.length);
+  const slot = Math.floor(vid.currentTime / 0.2);
+  if (slot < waveData.length) waveData[slot] = rms;
+}
+
+// ── CANVAS ────────────────────────────────────────
+function resizeCanvas() {
+  canvas.width  = canvas.offsetWidth * (window.devicePixelRatio || 1);
+  canvas.height = 72 * (window.devicePixelRatio || 1);
+  ctx.scale(window.devicePixelRatio || 1, window.devicePixelRatio || 1);
+}
+window.addEventListener('resize', () => { resizeCanvas(); drawWave(); });
+
+function ampColor(v) {
+  if (v < 0.01) return '#1e1c18';
+  if (v < 0.06) return '#2a2520';
+  if (v < 0.12) return '#4a3800';
+  if (v < 0.20) return '#7a5200';
+  if (v < 0.30) return '#f0a500';
+  return '#e05050';
+}
+
+function drawWave() {
+  const W = canvas.offsetWidth;
+  const H = 72;
+  ctx.clearRect(0, 0, W, H);
+
+  if (!duration || !waveData.length) return;
+
+  const totalSlots = waveData.length;
+  const barW = Math.max(1, W / totalSlots);
+
+  // Draw waveform bars
+  for (let i = 0; i < totalSlots; i++) {
+    const x = (i / totalSlots) * W;
+    const amp = waveData[i];
+    const barH = Math.max(2, amp * H * 2.5);
+    ctx.fillStyle = ampColor(amp);
+    ctx.fillRect(x, (H - barH) / 2, Math.max(barW - 0.5, 0.5), barH);
+  }
+
+  // IN point marker
+  if (inPoint !== null) {
+    const x = (inPoint / duration) * W;
+    ctx.fillStyle = '#f0a500';
+    ctx.fillRect(x - 1, 0, 2, H);
+    ctx.fillStyle = '#f0a500';
+    ctx.font = '9px IBM Plex Mono, monospace';
+    ctx.fillText('IN', x + 3, 10);
+  }
+
+  // Clip region overlays
+  clips.forEach(c => {
+    const x1 = (c.start / duration) * W;
+    const x2 = (c.end   / duration) * W;
+    ctx.fillStyle = 'rgba(76, 175, 80, 0.12)';
+    ctx.fillRect(x1, 0, x2 - x1, H);
+    ctx.fillStyle = '#4caf50';
+    ctx.fillRect(x1, 0, 1.5, H);
+    ctx.fillRect(x2, 0, 1.5, H);
+  });
+
+  // Playhead
+  const px = (vid.currentTime / duration) * W;
+  ctx.fillStyle = '#ffffff33';
+  ctx.fillRect(px - 0.5, 0, 1, H);
+}
+
+// Click waveform to seek
+canvas.addEventListener('click', e => {
+  if (!duration) return;
+  const rect  = canvas.getBoundingClientRect();
+  const ratio = (e.clientX - rect.left) / rect.width;
+  vid.currentTime = ratio * duration;
+});
+
+// ── IN / OUT ──────────────────────────────────────
+function setIn() {
+  if (!audioReady) initAudio();
+  inPoint = vid.currentTime;
+  document.getElementById('in-status').style.display = 'block';
+  document.getElementById('in-tc').textContent = fmt(inPoint);
+  document.getElementById('out-btn').disabled = false;
+  drawWave();
+}
+
+function setOut() {
+  if (inPoint === null) return;
+  const out = vid.currentTime;
+  if (out <= inPoint) {
+    document.getElementById('in-status').textContent =
+      '\u26a0 Out must be after In — reposition and press O again';
+    return;
+  }
+  clips.push({
+    id:    Date.now(),
+    start: inPoint,
+    end:   out,
+    dur:   out - inPoint
+  });
+  inPoint = null;
+  document.getElementById('in-status').style.display = 'none';
+  document.getElementById('out-btn').disabled = true;
+  renderClips();
+  drawWave();
+}
+
+function removeClip(id) {
+  clips = clips.filter(c => c.id !== id);
+  renderClips();
+  drawWave();
+}
+
+// ── RENDER CLIPS ──────────────────────────────────
+function renderClips() {
+  const list = document.getElementById('cp-list');
+  const count = document.getElementById('cp-count');
+  const exp = document.getElementById('export-btn');
+
+  count.textContent = clips.length + (clips.length === 1 ? ' clip' : ' clips');
+  exp.disabled = clips.length === 0;
+
+  if (!clips.length) {
+    list.innerHTML = '<div class="cp-empty">No clips yet</div>';
+    return;
+  }
+
+  list.innerHTML = clips.map((c, i) => `
+    <div class="clip-row">
+      <span class="clip-idx">${String(i + 1).padStart(2, '0')}</span>
+      <div class="clip-data">
+        <div class="clip-times">
+          <span class="ct-start">${fmt(c.start)}</span>
+          <span class="ct-arrow">&#8594;</span>
+          <span class="ct-end">${fmt(c.end)}</span>
+        </div>
+        <span class="clip-dur">${fmt(c.dur)}</span>
+      </div>
+      <button class="clip-del" onclick="removeClip(${c.id})" title="Remove">&times;</button>
+    </div>
+  `).join('');
+}
+
+// ── EXPORT ────────────────────────────────────────
+function exportJSON() {
+  const out = clips.map((c, i) => ({
+    clip:             i + 1,
+    start:            fmt(c.start),
+    end:              fmt(c.end),
+    start_seconds:    parseFloat(c.start.toFixed(3)),
+    end_seconds:      parseFloat(c.end.toFixed(3)),
+    duration_seconds: parseFloat(c.dur.toFixed(3))
+  }));
+  const blob = new Blob([JSON.stringify(out, null, 2)], {type: 'application/json'});
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href     = url;
+  a.download = 'manual_cuts.json';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ── KEYBOARD ──────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (['INPUT','TEXTAREA'].includes(document.activeElement.tagName)) return;
+  switch(e.key) {
+    case ' ':
+      e.preventDefault(); togglePlay(); break;
+    case 'i': case 'I':
+      e.preventDefault(); setIn(); break;
+    case 'o': case 'O':
+      e.preventDefault(); setOut(); break;
+    case 'ArrowLeft':
+      e.preventDefault(); skip(e.shiftKey ? -30 : -5); break;
+    case 'ArrowRight':
+      e.preventDefault(); skip(e.shiftKey ? 30 : 5); break;
+  }
+});
+</script>
+</body>
+</html>
